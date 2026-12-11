@@ -304,3 +304,35 @@ file NewApp/shared/icons/icon.ico
 
 ### 免编译补丁（已安装官方 1.1.9 的用户）
 解压 `vipvideo-sync-patch.zip`，把 3 个文件覆盖到安装目录的 `web\` 下（`vlist.json`、`index.html`、`github-sync.js`），重启应用即可，无需 .NET SDK。
+
+
+---
+
+## 八、单文件 exe（自包含发布）
+
+`VipVideo-1.1.9-dsh-sync-single-win-x64.exe`（约 64MB）**双击即用，不需要安装 .NET 8 运行时**（仍需系统自带的 Microsoft Edge WebView2 Runtime）。
+
+### 原理
+- `web/` 下的 9 个资源在编译时以 `EmbeddedResource` 内嵌进程序集（见 `VipVideo.csproj`）；
+- 启动时 `WebAssets` 把它们释放到 `%LOCALAPPDATA%\VipVideo\web\<版本>\`，再交给 WebView2 的虚拟主机映射；
+- 单文件自身的解包缓存默认在 `%TEMP%\.net\VipVideo\`（.NET 单文件机制）。
+- 多文件版（zip）行为不变：检测到 exe 同级存在完整 `web/` 时直接使用，不做释放。
+
+### 自检（不开窗口）
+```cmd
+VipVideo.exe --selftest
+```
+检查 9 个 web 资源是否可释放/可读、配置目录能否初始化，结果写到 `%TEMP%\vipvideo-selftest.txt`，退出码 `0` 通过 / `2` 失败。排障时先跑这个。
+
+### 便携 / 排障环境变量
+| 变量 | 作用 | 默认 |
+|---|---|---|
+| `VIPVIDEO_DATA_DIR` | 配置与历史目录（便携模式可指到 exe 同级） | `%APPDATA%\VipVideo` |
+| `VIPVIDEO_WEB_DIR` | web 资源目录（强制释放到这里） | exe 同级 `web\`，否则自动释放 |
+| `DOTNET_BUNDLE_EXTRACT_BASE_DIR` | 单文件解包缓存目录 | `%TEMP%\.net` |
+
+> 若安全软件/组策略禁止写 `%TEMP%\.net`，程序会报 "Failure processing application bundle"，此时设 `DOTNET_BUNDLE_EXTRACT_BASE_DIR` 到可写目录即可。
+
+### 顺手修掉的两个上游 bug（Windows 版）
+1. **配置写入带 BOM** → 下次启动 `JsonNode.Parse` 抛异常、线路列表被清空。已改为无 BOM 写入 + 读取时剥离 BOM。
+2. **编辑日志第二次保存必崩**（`The node already has a parent.`）→ 旧节点未 `DeepClone` 就塞进新数组。已修，并把日志写入降级为「失败也不影响保存线路」。

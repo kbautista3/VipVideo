@@ -80,7 +80,7 @@ public sealed class HistoryForm : Form
             }
         };
 
-        var webDir = Path.Combine(AppContext.BaseDirectory, "web");
+        var webDir = WebAssets.Dir;
         _web.CoreWebView2.SetVirtualHostNameToFolderMapping("vip.local", webDir, CoreWebView2HostResourceAccessKind.Allow);
         _web.CoreWebView2.Navigate("https://vip.local/history.html");
     }

@@ -22,17 +22,27 @@ public sealed class ConfigStore
     public string BackupsDir => Path.Combine(AppDataDir, "vlist-backups");
     public string EditLogPath => Path.Combine(AppDataDir, "vlist-edit-log.json");
 
-    private string DefaultVlistPath => Path.Combine(AppContext.BaseDirectory, "web", "vlist.json");
+    private string DefaultVlistPath => Path.Combine(WebAssets.Dir, "vlist.json");
 
     public JsonObject VlistData { get; private set; } = new();
     public string VlistJsonContent { get; private set; } = "{}";
 
     public List<Dictionary<string, object?>> HistoryData { get; private set; } = new();
 
+    /// <summary>写配置用：不带 BOM（System.Text.Json 不接受带 BOM 的字符串）</summary>
+    private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
+
+    /// <summary>读配置用：去掉 UTF-8 BOM</summary>
+    private static string NoBom(string s) =>
+        (s.Length > 0 && s[0] == '\uFEFF') ? s.Substring(1) : s;
+
     public ConfigStore()
     {
-        AppDataDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VipVideo");
+        // 便携模式/排障：VIPVIDEO_DATA_DIR 可把配置目录指到任意位置（如 exe 同级 data）
+        var forced = Environment.GetEnvironmentVariable("VIPVIDEO_DATA_DIR");
+        AppDataDir = string.IsNullOrEmpty(forced)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VipVideo")
+            : forced;
         Directory.CreateDirectory(AppDataDir);
     }
 
@@ -54,7 +64,7 @@ public sealed class ConfigStore
         var path = File.Exists(UserVlistPath) ? UserVlistPath : DefaultVlistPath;
         try
         {
-            VlistJsonContent = File.ReadAllText(path);
+            VlistJsonContent = NoBom(File.ReadAllText(path));
             VlistData = JsonNode.Parse(VlistJsonContent) as JsonObject ?? new JsonObject();
         }
         catch
@@ -73,7 +83,7 @@ public sealed class ConfigStore
     public string? SaveVlistContent(string content)
     {
         JsonObject parsed;
-        try { parsed = JsonNode.Parse(content) as JsonObject ?? throw new Exception("根节点不是对象"); }
+        try { parsed = JsonNode.Parse(NoBom(content)) as JsonObject ?? throw new Exception("根节点不是对象"); }
         catch (Exception ex) { return "JSON 格式错误: " + ex.Message; }
 
         try
@@ -86,25 +96,33 @@ public sealed class ConfigStore
                 PruneBackups(10);
             }
 
-            var log = new List<JsonObject>();
-            if (File.Exists(EditLogPath))
+            // 编辑日志只是辅助信息：它出问题绝不能导致「保存线路失败」
+            try
             {
-                try
+                var log = new List<JsonObject>();
+                if (File.Exists(EditLogPath))
                 {
-                    var arr = JsonNode.Parse(File.ReadAllText(EditLogPath)) as JsonArray;
-                    if (arr != null)
-                        log = arr.OfType<JsonObject>().ToList();
+                    try
+                    {
+                        var arr = JsonNode.Parse(NoBom(File.ReadAllText(EditLogPath))) as JsonArray;
+                        if (arr != null)
+                            log = arr.OfType<JsonObject>().ToList();
+                    }
+                    catch { /* 损坏则重建 */ }
                 }
-                catch { /* 损坏则重建 */ }
+                log.Add(new JsonObject
+                {
+                    ["time"] = DateTime.UtcNow.ToString("O"),
+                    ["lines"] = parsed["list"] is JsonArray la ? la.Count : 0
+                });
+                // 注意：旧节点仍挂在解析出来的数组上，必须 DeepClone 才能放进新数组，
+                // 否则 System.Text.Json 会抛 "The node already has a parent."（第二次保存必现）
+                var tail = log.TakeLast(50).Select(x => (JsonNode)x.DeepClone()).ToArray();
+                File.WriteAllText(EditLogPath, new JsonArray(tail).ToJsonString(JsonOptions));
             }
-            log.Add(new JsonObject
-            {
-                ["time"] = DateTime.UtcNow.ToString("O"),
-                ["lines"] = parsed["list"] is JsonArray la ? la.Count : 0
-            });
-            File.WriteAllText(EditLogPath, new JsonArray(log.TakeLast(50).ToArray()).ToJsonString(JsonOptions));
+            catch { /* 忽略日志失败 */ }
 
-            File.WriteAllText(UserVlistPath, content, Encoding.UTF8);
+            File.WriteAllText(UserVlistPath, content, Utf8NoBom);
             VlistData = parsed;
             VlistJsonContent = content;
             return null;
@@ -238,8 +256,8 @@ public sealed class ConfigStore
     {
         try
         {
-            var defaultObj = JsonNode.Parse(defaultContent) as JsonObject;
-            var userObj = JsonNode.Parse(File.ReadAllText(UserVlistPath)) as JsonObject;
+            var defaultObj = JsonNode.Parse(NoBom(defaultContent)) as JsonObject;
+            var userObj = JsonNode.Parse(NoBom(File.ReadAllText(UserVlistPath))) as JsonObject;
             if (defaultObj?["list"] is not JsonArray defaultList || userObj?["list"] is not JsonArray userList) return;
 
             var byName = new Dictionary<string, string>();
@@ -284,13 +302,13 @@ public sealed class ConfigStore
         try
         {
             var previous = File.Exists(SignaturePath)
-                ? (JsonNode.Parse(File.ReadAllText(SignaturePath)) as JsonObject)?["signature"]?.GetValue<string>()
+                ? (JsonNode.Parse(NoBom(File.ReadAllText(SignaturePath))) as JsonObject)?["signature"]?.GetValue<string>()
                 : null;
             var signature = Sha256(defaultContent);
 
-            var defaultObj = JsonNode.Parse(defaultContent) as JsonObject;
+            var defaultObj = JsonNode.Parse(NoBom(defaultContent)) as JsonObject;
             var userObj = File.Exists(UserVlistPath)
-                ? JsonNode.Parse(File.ReadAllText(UserVlistPath)) as JsonObject
+                ? JsonNode.Parse(NoBom(File.ReadAllText(UserVlistPath))) as JsonObject
                 : null;
             if (defaultObj == null || userObj == null) return;
 
@@ -298,7 +316,7 @@ public sealed class ConfigStore
             // 避免把升级前已存在的用户条目误判为"用户独有"。
             JsonObject baseObj;
             if (File.Exists(AppliedDefaultPath) &&
-                JsonNode.Parse(File.ReadAllText(AppliedDefaultPath)) is JsonObject parsedBase)
+                JsonNode.Parse(NoBom(File.ReadAllText(AppliedDefaultPath))) is JsonObject parsedBase)
                 baseObj = parsedBase;
             else
                 baseObj = (JsonObject)userObj.DeepClone();
@@ -322,16 +340,16 @@ public sealed class ConfigStore
                 Directory.CreateDirectory(BackupsDir);
                 if (File.Exists(UserVlistPath))
                     File.Copy(UserVlistPath, Path.Combine(BackupsDir, $"vlist-premerge-{Stamp()}.json"), true);
-                File.WriteAllText(UserVlistPath, mergedJson, Encoding.UTF8);
+                File.WriteAllText(UserVlistPath, mergedJson, Utf8NoBom);
             }
 
             // 更新 base 快照与签名
-            File.WriteAllText(AppliedDefaultPath, defaultObj.ToJsonString(JsonOptions), Encoding.UTF8);
+            File.WriteAllText(AppliedDefaultPath, defaultObj.ToJsonString(JsonOptions), Utf8NoBom);
             File.WriteAllText(SignaturePath, new JsonObject
             {
                 ["signature"] = signature,
                 ["appliedAt"] = DateTime.UtcNow.ToString("O")
-            }.ToJsonString(JsonOptions), Encoding.UTF8);
+            }.ToJsonString(JsonOptions), Utf8NoBom);
         }
         catch { /* ignore */ }
     }

@@ -26,8 +26,15 @@ internal static class Program
     private static readonly IntPtr HWND_BROADCAST = new(0xffff);
 
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        // 自检模式（不打开窗口）：验证单文件发布时内嵌 web 资源能被正确释放。
+        // 用法: VipVideo.exe --selftest
+        if (args != null && Array.Exists(args, a => string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase)))
+        {
+            SelfTest.Run();
+            return;
+        }
         try { SetProcessDpiAwarenessContext(DpiAwarenessPerMonitorV2); }
         catch { /* 老系统不支持 PerMonitorV2，忽略，回退到系统默认 */ }
 

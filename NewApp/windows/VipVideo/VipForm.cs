@@ -35,8 +35,7 @@ public sealed class VipForm : Form
         var listJson = _config.VlistData["list"]?.ToJsonString() ?? "[]";
         var configScript = BrowserIdentity.BuildVipConfigScript(listJson, canShowVip);
         var childBridge = BrowserIdentity.BuildChildBridgeScript();
-        var injectPath = Path.Combine(AppContext.BaseDirectory, "web", "vip-inject.js");
-        var injectSource = File.Exists(injectPath) ? File.ReadAllText(injectPath) : "";
+        var injectSource = WebAssets.ReadText("vip-inject.js");
         await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(configScript + "\n" + childBridge + "\n" + injectSource);
 
         _web.CoreWebView2.WebMessageReceived += (_, e) =>

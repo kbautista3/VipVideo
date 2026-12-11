@@ -67,3 +67,5 @@ iOSInjectionProject/
 
 NewApp/packages/
 NewApp/dist/
+
+NewApp/dist-single/

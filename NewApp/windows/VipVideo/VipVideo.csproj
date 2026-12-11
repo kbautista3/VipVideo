@@ -27,8 +27,10 @@
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
   </ItemGroup>
 
-  <!-- Web 前端资源：从 NewApp/web 与 shared 链接进来，构建时复制到输出目录 -->
-  <ItemGroup>
+  <!-- Web 前端资源：从 NewApp/web 与 shared 链接进来，构建时复制到输出目录。
+       单文件发布（PublishSingleFile=true）时不复制——改用下面的 EmbeddedResource 内嵌，
+       运行时由 WebAssets 释放到 %LOCALAPPDATA%\VipVideo\web\<版本>\。 -->
+  <ItemGroup Condition="'$(PublishSingleFile)' != 'true'">
     <Content Include="..\..\web\index.html" Link="web\index.html" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\web\history.html" Link="web\history.html" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\web\styles.css" Link="web\styles.css" CopyToOutputDirectory="PreserveNewest" />
@@ -40,6 +42,19 @@
     <Content Include="..\..\shared\vlist.json" Link="web\vlist.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\shared\icons\icon.png" Link="icon.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\shared\icons\icon.ico" Link="icon.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- 单文件发布用：把 web 资源编译进程序集 -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\web\index.html" LogicalName="web.index.html" />
+    <EmbeddedResource Include="..\..\web\history.html" LogicalName="web.history.html" />
+    <EmbeddedResource Include="..\..\web\styles.css" LogicalName="web.styles.css" />
+    <EmbeddedResource Include="..\..\web\bridge.js" LogicalName="web.bridge.js" />
+    <EmbeddedResource Include="..\..\web\renderer.js" LogicalName="web.renderer.js" />
+    <EmbeddedResource Include="..\..\web\github-sync.js" LogicalName="web.github-sync.js" />
+    <EmbeddedResource Include="..\..\web\ui-interaction.js" LogicalName="web.ui-interaction.js" />
+    <EmbeddedResource Include="..\..\web\vip-inject.js" LogicalName="web.vip-inject.js" />
+    <EmbeddedResource Include="..\..\shared\vlist.json" LogicalName="web.vlist.json" />
   </ItemGroup>
 
 </Project>

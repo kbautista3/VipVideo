@@ -333,7 +333,7 @@ public sealed class MainForm : Form
 
     private void LoadUI()
     {
-        var webDir = Path.Combine(AppContext.BaseDirectory, "web");
+        var webDir = WebAssets.Dir;
         var index = Path.Combine(webDir, "index.html");
         // 导航完成后再主动注入一次 platform-win：AddScriptToExecuteOnDocumentCreated 里的
         // 轮询在高 DPI/快速导航下可能漏掉，这里确保 Windows 专用 CSS 一定生效。
@@ -352,8 +352,8 @@ public sealed class MainForm : Form
 
     private static string LoadWebResource(string name)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "web", name);
-        return File.Exists(path) ? File.ReadAllText(path) : "";
+        // 单文件发布时磁盘上没有 web/，从内嵌资源读
+        return WebAssets.ReadText(name);
     }
 
     // ---------------- 窗口 / 系统 ----------------
