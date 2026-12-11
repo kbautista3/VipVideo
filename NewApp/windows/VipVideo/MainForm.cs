@@ -170,7 +170,11 @@ public sealed class MainForm : Form
 
     public async Task InitializeAsync()
     {
-        var env = await CoreWebView2Environment.CreateAsync();
+        // 显式指定 WebView2 用户数据目录：默认会建在 exe 旁边（<exe>.WebView2），
+        // 单文件版放桌面/只读目录时会因此启动失败，也会把「一个 exe」弄成一个文件夹。
+        var userDataDir = Path.Combine(_config.AppDataDir, "WebView2");
+        Directory.CreateDirectory(userDataDir);
+        var env = await CoreWebView2Environment.CreateAsync(null, userDataDir);
         await _uiWeb.EnsureCoreWebView2Async(env);
         await _contentWeb.EnsureCoreWebView2Async(env);
 
