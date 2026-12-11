@@ -197,9 +197,11 @@ public sealed class MainForm : Form
             _bridge.Emit("webview:did-navigate", new { url, canGoBack = core.CanGoBack });
             _bridge.Emit("webview:page-title-updated", new { title = core.DocumentTitle });
             _bridge.Emit("webview:dom-ready", null);
-            // 用配置里的实时线路（而不是 renderer 可能没发过的 LastVipListJson）
+            // 用配置里的实时线路（而不是 renderer 可能没发过的 LastVipListJson），
+            // 并且按「当前页面」重新判定是否显示 VIP 浮层 —— 否则从别的平台切过来会沿用旧状态。
             var listJson = CurrentVipListJson();
-            InjectVipIntoContent(listJson == "[]" ? LastVipListJson : listJson, LastCanShowVip);
+            var canVip = _config.IsVipPlatformUrl(url);
+            InjectVipIntoContent(listJson == "[]" ? LastVipListJson : listJson, canVip);
         };
         _contentWeb.CoreWebView2.SourceChanged += (_, _) =>
         {

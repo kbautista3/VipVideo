@@ -187,6 +187,8 @@
         window.__VIP_UI_SIG__ = listSig;
         window.__VIP_REBUILD__(Array.isArray(cfg.list) ? cfg.list : []);
       }
+      // 线路没变但「当前页是不是 VIP 平台」变了：同步显隐，别让 VIP 键一直消失
+      if (typeof window.__VIP_SET_VISIBLE__ === 'function') window.__VIP_SET_VISIBLE__(canShowVip);
     } catch (e) { /* ignore */ }
     return;
   }
@@ -236,8 +238,13 @@
         });
       }
 
-      if (!canShowVip) return;
-      if (document.getElementById('vip-drag-btn')) return;
+      // 注意：即使 canShowVip=false 也把按钮建出来（先隐藏），
+      // 这样后续「同一文档内再次注入」时只需要切换显隐，不会因为早先那次
+      // canShowVip=false 而永远没有按钮（切平台后 VIP 键不出现的根因）。
+      if (document.getElementById('vip-drag-btn')) {
+        if (typeof window.__VIP_SET_VISIBLE__ === 'function') window.__VIP_SET_VISIBLE__(canShowVip);
+        return;
+      }
 
       var btn = document.createElement('button');
       btn.id = 'vip-drag-btn';
@@ -249,6 +256,13 @@
       var pop = document.createElement('div');
       pop.id = 'vip-popover';
       (document.body || document.documentElement).appendChild(pop);
+
+      function setVisible(show) {
+        btn.style.display = show ? 'flex' : 'none';
+        if (!show) pop.style.display = 'none';
+      }
+      window.__VIP_SET_VISIBLE__ = setVisible;
+      setVisible(canShowVip);
 
       var prefixes = list.map(function (i) { return i && i.url; }).filter(Boolean);
       function isParser(u) {

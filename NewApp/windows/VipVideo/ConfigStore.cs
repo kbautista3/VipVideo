@@ -247,19 +247,46 @@ public sealed class ConfigStore
         SaveHistory();
     }
 
+    /// <summary>
+    /// 当前页面是否属于「可解析的 VIP 平台」。
+    ///
+    /// 不能只用 url.StartsWith(platformUrl)：各平台的播放页往往在**另一个子域**上，
+    /// 例如优酷首页是 www.youku.com、正片页却是 v.youku.com —— 前缀比较会判成「不是」，
+    /// 结果 VIP 浮层不显示。这里改成比较**主域**（去掉 www. 后按后缀匹配）。
+    /// </summary>
     public bool IsVipPlatformUrl(string url)
     {
+        if (string.IsNullOrWhiteSpace(url)) return false;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var pageUri)) return false;
+        var pageHost = NormalizeHost(pageUri.Host);
+        if (pageHost.Length == 0) return false;
+
         if (VlistData["platformlist"] is not JsonArray platforms) return false;
         foreach (var node in platforms)
         {
             if (node is not JsonObject p) continue;
+            if (p["canvip"]?.GetValue<int>() != 1) continue;
+
             var baseUrl = p["url"]?.GetValue<string>();
             if (string.IsNullOrEmpty(baseUrl)) continue;
-            if ((url == baseUrl || url.StartsWith(baseUrl, StringComparison.Ordinal)) &&
-                p["canvip"]?.GetValue<int>() == 1)
+            if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri)) continue;
+
+            var baseHost = NormalizeHost(baseUri.Host);
+            if (baseHost.Length == 0) continue;
+
+            if (pageHost == baseHost || pageHost.EndsWith("." + baseHost, StringComparison.OrdinalIgnoreCase))
                 return true;
         }
         return false;
+    }
+
+    /// <summary>去掉 www. 前缀并转小写，用于主域比较</summary>
+    private static string NormalizeHost(string host)
+    {
+        if (string.IsNullOrEmpty(host)) return "";
+        var h = host.Trim().TrimEnd('.').ToLowerInvariant();
+        if (h.StartsWith("www.", StringComparison.Ordinal)) h = h.Substring(4);
+        return h;
     }
 
     // ---------------- 私有工具 ----------------
