@@ -280,6 +280,21 @@ public sealed class ConfigStore
         return false;
     }
 
+    /// <summary>当前地址是否已经是某条解析线路的页面（解析页上也要能继续换线路）</summary>
+    public bool IsParserUrl(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return false;
+        if (VlistData["list"] is not JsonArray list) return false;
+        foreach (var node in list)
+        {
+            if (node is not JsonObject o) continue;
+            var prefix = o["url"]?.GetValue<string>();
+            if (string.IsNullOrEmpty(prefix)) continue;
+            if (url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
     /// <summary>去掉 www. 前缀并转小写，用于主域比较</summary>
     private static string NormalizeHost(string host)
     {

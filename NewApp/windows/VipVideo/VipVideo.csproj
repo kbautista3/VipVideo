@@ -9,10 +9,10 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>VipVideo</AssemblyName>
+    <AssemblyName>TVStream</AssemblyName>
     <RootNamespace>VipVideo</RootNamespace>
     <ApplicationIcon>..\..\shared\icons\icon.ico</ApplicationIcon>
-    <Version>1.2.1</Version>
+    <Version>1.3.0</Version>
     <PublishTrimmed>false</PublishTrimmed>
     <SelfContained>false</SelfContained>
     <!-- 允许在 macOS/Linux 上交叉编译 Windows 目标 -->

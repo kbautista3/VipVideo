@@ -219,7 +219,9 @@
         '.vip-tool-row{display:flex;gap:6px;margin:2px 6px 6px}',
         '.vip-ext-btn{padding:6px 8px;text-align:center;font-size:14px;line-height:1.2;color:var(--vv-surface);',
         'background:#13c2c2;border-radius:var(--vv-radius-sm);cursor:pointer}',
-        '.vip-ext-btn:hover{background:#36cfc9}'
+        '.vip-ext-btn:hover{background:#36cfc9}',
+        // 宿主进入全屏时会给 <html> 加 vv-fs：把浮层按钮藏起来，别挡画面
+        'html.vv-fs #vip-drag-btn,html.vv-fs #back-button,html.vv-fs #vip-popover{display:none!important}'
       ].join('');
 
       var style = document.createElement('style');

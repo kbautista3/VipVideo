@@ -29,6 +29,14 @@ public sealed class MainForm : Form
     /// <summary>UI WebView 当前是否展开为全屏（编辑/筛选浮层打开时）</summary>
     private bool _uiExpanded;
 
+    // ---- 内容页全屏（网页播放器点全屏时） ----
+    private bool _fsOn;
+    private FormBorderStyle _fsPrevBorder;
+    private FormWindowState _fsPrevState;
+    private bool _fsPrevUiExpanded;
+    private bool _fsPrevTopMost;
+    private Rectangle _fsPrevBounds;
+
     private readonly Dictionary<string, DateTime> _recentPopups = new();
     private const int MaxChildWindows = 5;
 
@@ -40,7 +48,7 @@ public sealed class MainForm : Form
     {
         _config = config;
 
-        Text = "VIP Video";
+        Text = "TVStream";
         // 最大化启动：在高 DPI（如 250%）下，固定 DIP 尺寸会因屏幕逻辑分辨率不足而
         // 被系统显示成很小的一块；最大化让系统按实际屏幕决定尺寸，任何缩放下都能填满窗口。
         WindowState = FormWindowState.Maximized;
@@ -83,7 +91,7 @@ public sealed class MainForm : Form
         _tray = new NotifyIcon
         {
             Icon = LoadTrayIcon(),
-            Text = "VipVideo",
+            Text = "TVStream",
             Visible = true,
             ContextMenuStrip = BuildTrayMenu()
         };
@@ -119,7 +127,7 @@ public sealed class MainForm : Form
                 "初始化失败：" + ex.Message +
                 "\n\nWebView2 版本：" + (webview2Version ?? "未安装") +
                 "\n请尝试重新安装 Microsoft Edge WebView2 Runtime。",
-                "VipVideo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                "TVStream", MessageBoxButtons.OK, MessageBoxIcon.Error);
             _isQuitting = true;
             Close();
             Application.Exit();
@@ -144,7 +152,7 @@ public sealed class MainForm : Form
             _normalWindowSize = ClientSize;
 
         var dpi = DeviceDpi;
-        Text = $"VIP Video  [{ClientSize.Width}x{ClientSize.Height} @ {dpi}DPI | {WindowState} | UIbar={UiToolbarHeight}]";
+        Text = $"TVStream  [{ClientSize.Width}x{ClientSize.Height} @ {dpi}DPI | {WindowState} | UIbar={UiToolbarHeight}]";
         ApplyWebViewBounds();
     }
 
@@ -200,7 +208,7 @@ public sealed class MainForm : Form
             // 用配置里的实时线路（而不是 renderer 可能没发过的 LastVipListJson），
             // 并且按「当前页面」重新判定是否显示 VIP 浮层 —— 否则从别的平台切过来会沿用旧状态。
             var listJson = CurrentVipListJson();
-            var canVip = _config.IsVipPlatformUrl(url);
+            var canVip = _config.IsVipPlatformUrl(url) || _config.IsParserUrl(url);
             InjectVipIntoContent(listJson == "[]" ? LastVipListJson : listJson, canVip);
         };
         _contentWeb.CoreWebView2.SourceChanged += (_, _) =>
@@ -212,6 +220,13 @@ public sealed class MainForm : Form
         {
             e.Handled = true;
             OpenVipWindow(e.Uri, _config.IsVipPlatformUrl(e.Uri));
+        };
+        // 网页里点播放器的全屏：WebView2 只负责通知，真正铺满屏幕要宿主自己做
+        _contentWeb.CoreWebView2.ContainsFullScreenElementChanged += (_, _) =>
+        {
+            bool on;
+            try { on = _contentWeb.CoreWebView2.ContainsFullScreenElement; } catch { return; }
+            try { BeginInvoke(new Action(() => SetContentFullScreen(on))); } catch { /* 窗口已关 */ }
         };
         _contentWeb.CoreWebView2.WebMessageReceived += (_, e) =>
         {
@@ -269,7 +284,8 @@ public sealed class MainForm : Form
     {
         try
         {
-            InjectVipIntoContent(CurrentVipListJson(), _config.IsVipPlatformUrl(_activeUrl ?? ""));
+            InjectVipIntoContent(CurrentVipListJson(),
+                _config.IsVipPlatformUrl(_activeUrl ?? "") || _config.IsParserUrl(_activeUrl ?? ""));
         }
         catch { /* 忽略 */ }
     }
@@ -317,6 +333,49 @@ public sealed class MainForm : Form
     /// UI WebView 状态影响；UI WebView 收起时只在底部工具栏，展开时全屏覆盖（浮层用）。
     /// 绝不使用 Dock=Fill 叠加，否则后加入的控件会把先加入的内容 WebView 挤到 0 高度。
     /// </summary>
+    /// <summary>
+    /// 网页播放器进入/退出全屏。
+    /// WebView2 只抛 ContainsFullScreenElementChanged，是否真的铺满屏幕由宿主决定：
+    /// 这里把窗口变成无边框、盖住任务栏，并隐藏底部工具栏与页面里的浮层按钮。
+    /// </summary>
+    private void SetContentFullScreen(bool on)
+    {
+        if (IsDisposed) return;
+        if (_fsOn == on) return;
+        _fsOn = on;
+        try
+        {
+            if (on)
+            {
+                _fsPrevBorder = FormBorderStyle;
+                _fsPrevState = WindowState;
+                _fsPrevUiExpanded = _uiExpanded;
+                _fsPrevTopMost = TopMost;
+                _fsPrevBounds = Bounds;
+
+                _uiExpanded = false;
+                _uiWeb.Visible = false;
+                FormBorderStyle = FormBorderStyle.None;
+                WindowState = FormWindowState.Normal;   // 先归位，避免残留边框
+                Bounds = Screen.FromControl(this).Bounds;   // 覆盖任务栏
+                TopMost = true;
+            }
+            else
+            {
+                TopMost = _fsPrevTopMost;
+                FormBorderStyle = _fsPrevBorder;
+                Bounds = _fsPrevBounds;
+                WindowState = _fsPrevState;
+                _uiWeb.Visible = true;
+                _uiExpanded = _fsPrevUiExpanded;
+            }
+            ApplyWebViewBounds();
+            _ = _contentWeb.CoreWebView2?.ExecuteScriptAsync(
+                "document.documentElement.classList." + (on ? "add" : "remove") + "('vv-fs')");
+        }
+        catch { /* 全屏失败不影响播放 */ }
+    }
+
     private void ApplyWebViewBounds()
     {
         if (IsDisposed || ClientSize.Width <= 0 || ClientSize.Height <= 0) return;
