@@ -92,6 +92,10 @@ internal static class Program
         var config = new ConfigStore();
         config.Initialize();
 
+        // WebView2 的原生加载器可能内嵌在程序集里（单文件发布），先把它加载进进程，
+        // 否则 CoreWebView2Environment 会抛 DllNotFoundException（窗口开、内容空白）。
+        NativeLoader.Ensure();
+
         var main = new MainForm(config);
         // 不能在 Application.Run 之前阻塞等待 WebView2 初始化：
         // EnsureCoreWebView2Async 依赖消息循环完成回调，提前 .GetResult() 会死锁（表现为无响应）。

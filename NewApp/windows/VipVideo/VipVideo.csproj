@@ -12,7 +12,7 @@
     <AssemblyName>TVStream</AssemblyName>
     <RootNamespace>VipVideo</RootNamespace>
     <ApplicationIcon>..\..\shared\icons\icon.ico</ApplicationIcon>
-    <Version>1.3.1</Version>
+    <Version>1.3.2</Version>
     <PublishTrimmed>false</PublishTrimmed>
     <SelfContained>false</SelfContained>
     <!-- 允许在 macOS/Linux 上交叉编译 Windows 目标 -->
@@ -46,8 +46,7 @@
 
   <!-- 单文件发布用：把 web 资源编译进程序集 -->
   <ItemGroup>
-    <EmbeddedResource Include="..\..\web\index.html" LogicalName="web.index.html" />
-    <EmbeddedResource Include="..\..\web\history.html" LogicalName="web.history.html" />
+    <EmbeddedResource Include="..\..\web\index.html" LogicalName="web.index.html" />    <EmbeddedResource Include="..\..\web\history.html" LogicalName="web.history.html" />
     <EmbeddedResource Include="..\..\web\styles.css" LogicalName="web.styles.css" />
     <EmbeddedResource Include="..\..\web\bridge.js" LogicalName="web.bridge.js" />
     <EmbeddedResource Include="..\..\web\renderer.js" LogicalName="web.renderer.js" />
@@ -55,6 +54,10 @@
     <EmbeddedResource Include="..\..\web\ui-interaction.js" LogicalName="web.ui-interaction.js" />
     <EmbeddedResource Include="..\..\web\vip-inject.js" LogicalName="web.vip-inject.js" />
     <EmbeddedResource Include="..\..\shared\vlist.json" LogicalName="web.vlist.json" />
+    <!-- WebView2 的原生加载器：内嵌进程序集，由 NativeLoader 在启动时释放并手动 LoadLibrary，
+         这样单文件发布不需要 WebView2Loader.dll 躺在 exe 旁边 -->
+    <EmbeddedResource Include="$(NuGetPackageRoot)microsoft.web.webview2\1.0.2792.45\runtimes\win-x64\native\WebView2Loader.dll"
+                      LogicalName="native.WebView2Loader.dll" Condition="Exists('$(NuGetPackageRoot)microsoft.web.webview2\1.0.2792.45\runtimes\win-x64\native\WebView2Loader.dll')" />
   </ItemGroup>
 
 </Project>
