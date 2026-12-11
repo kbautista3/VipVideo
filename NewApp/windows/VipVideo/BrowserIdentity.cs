@@ -29,6 +29,10 @@ public static class BrowserIdentity
             + "window.chrome.webview.postMessage({ type: 'vipExternal', url: url });"
             + "}"
             + "}"
+            + "};"
+            // 返回：交给宿主用 WebView2 自己的历史，跨站跳转也有效
+            + "window.__VIP_GO_BACK__ = function () {"
+            + "try { if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage({ type: 'vipGoBack' }); } catch (e) {}"
             + "};";
     }
 }

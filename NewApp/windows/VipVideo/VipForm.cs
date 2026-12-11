@@ -43,11 +43,16 @@ public sealed class VipForm : Form
             try
             {
                 var msg = JsonNode.Parse(e.WebMessageAsJson) as JsonObject;
-                if (msg?["type"]?.GetValue<string>() == "vipExternal")
+                var type = msg?["type"]?.GetValue<string>();
+                if (type == "vipExternal")
                 {
-                    var u = msg["url"]?.GetValue<string>() ?? "";
+                    var u = msg!["url"]?.GetValue<string>() ?? "";
                     if (u.StartsWith("http", StringComparison.OrdinalIgnoreCase))
                         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u) { UseShellExecute = true });
+                }
+                else if (type == "vipGoBack")
+                {
+                    try { if (_web.CoreWebView2.CanGoBack) _web.CoreWebView2.GoBack(); } catch { }
                 }
             }
             catch { /* ignore */ }

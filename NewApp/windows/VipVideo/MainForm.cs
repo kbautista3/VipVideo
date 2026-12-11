@@ -232,8 +232,14 @@ public sealed class MainForm : Form
         {
             JsonObject? msg;
             try { msg = JsonNode.Parse(e.WebMessageAsJson) as JsonObject; } catch { return; }
-            if (msg?["type"]?.GetValue<string>() == "vipExternal")
-                OpenExternal(msg["url"]?.GetValue<string>() ?? "");
+            var type = msg?["type"]?.GetValue<string>();
+            if (type == "vipExternal")
+                OpenExternal(msg!["url"]?.GetValue<string>() ?? "");
+            else if (type == "vipGoBack")
+            {
+                try { if (_contentWeb.CoreWebView2.CanGoBack) _contentWeb.CoreWebView2.GoBack(); }
+                catch { /* ignore */ }
+            }
         };
 
         // WebView2 原生请求头/CORS 改写（等价 Electron webRequest）

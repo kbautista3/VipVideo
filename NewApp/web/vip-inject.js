@@ -178,6 +178,37 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 2b. 允许 iframe 全屏
+  //     解析页通常把平台播放器嵌在 iframe 里；iframe 没带 allowfullscreen 时，
+  //     点全屏会被浏览器拒绝，页面就提示「无法进入全屏，请确认嵌入页面已允许全屏」。
+  //     这里给所有 iframe 补上 allow / allowfullscreen 属性（含后续动态插入的）。
+  // ---------------------------------------------------------------------------
+  function grantIframeFullscreen() {
+    try {
+      var frames = document.querySelectorAll('iframe');
+      for (var i = 0; i < frames.length; i++) {
+        var f = frames[i];
+        var allow = f.getAttribute('allow') || '';
+        if (allow.indexOf('fullscreen') === -1) {
+          f.setAttribute('allow', (allow ? allow + '; ' : '') +
+            'fullscreen; autoplay; encrypted-media; picture-in-picture');
+        }
+        if (!f.hasAttribute('allowfullscreen')) f.setAttribute('allowfullscreen', 'true');
+        if (!f.hasAttribute('webkitallowfullscreen')) f.setAttribute('webkitallowfullscreen', 'true');
+        if (!f.hasAttribute('mozallowfullscreen')) f.setAttribute('mozallowfullscreen', 'true');
+      }
+    } catch (e) { /* ignore */ }
+  }
+  grantIframeFullscreen();
+  document.addEventListener('DOMContentLoaded', grantIframeFullscreen);
+  window.addEventListener('load', grantIframeFullscreen);
+  setInterval(grantIframeFullscreen, 1000);
+  try {
+    new MutationObserver(grantIframeFullscreen)
+      .observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) { /* ignore */ }
+
+  // ---------------------------------------------------------------------------
   // 3. VIP 浮层 UI（vipUI.js 核心逻辑）
   // ---------------------------------------------------------------------------
   if (window.__VIP_UI_FULL__) {
@@ -236,6 +267,11 @@
         backButton.setAttribute('aria-label', '返回上一页');
         (document.body || document.documentElement).appendChild(backButton);
         backButton.addEventListener('click', function () {
+          // 优先交给宿主：WebView2 的导航历史比页面 window.history 可靠，
+          // 跨站跳转后 history.back() 常常无效（表现为「返回没反应」）。
+          if (typeof window.__VIP_GO_BACK__ === 'function') {
+            try { window.__VIP_GO_BACK__(); return; } catch (e) { }
+          }
           if (window.history.length > 1) window.history.back();
         });
       }
