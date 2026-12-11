@@ -454,16 +454,24 @@ public sealed class MainForm : Form
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern uint RegisterWindowMessage(string lpString);
 
-    private static readonly int ActivateExistingMessage = (int)RegisterWindowMessage("VipVideo_ActivateExisting");
+    private static readonly int ActivateExistingMessage = (int)RegisterWindowMessage(Program.ActivateMessage);
 
     /// <summary>
     /// 再次双击 exe 时，第二个进程广播 ActivateExistingMessage；已有实例在这里收到后
-    /// 把自己显示到前台（即使当前隐藏在托盘），避免启动多个应用。
+    /// 先置位 ack 事件（告诉对方「我还活着」），再把自己显示到前台（即使当前隐藏在托盘）。
+    /// 若这里卡死无法置位，新进程会在 1.2 秒后放弃单实例、自己开一个窗口，避免「双击没反应」。
     /// </summary>
     protected override void WndProc(ref Message m)
     {
         if (ActivateExistingMessage != 0 && m.Msg == ActivateExistingMessage)
         {
+            try
+            {
+                using var ack = new EventWaitHandle(false, EventResetMode.AutoReset, Program.AckEventName);
+                ack.Set();
+            }
+            catch { /* 忽略 */ }
+
             if (!IsDisposed)
             {
                 if (InvokeRequired)

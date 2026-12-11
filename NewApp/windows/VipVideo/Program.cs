@@ -11,8 +11,21 @@ internal static class Program
 
     // 单实例：命名 Mutex（Local\ 前缀限定当前用户会话）。第二个进程检测到已存在时，
     // 广播自定义消息请已有实例激活窗口，然后自己退出，避免重复启动多个应用。
-    private const string SingleInstanceMutexName = @"Local\VipVideo_SingleInstance";
-    private static Mutex? _singleInstanceMutex;
+    private const string SingleInstanceMutexName = @"Local\VipVideo_SingleInstance_v2";
+
+    /// <summary>激活已运行实例的广播消息（带版本后缀，避免被旧版本残留进程误接）</summary>
+    internal const string ActivateMessage = "VipVideo_ActivateExisting_v2";
+
+    /// <summary>已运行实例收到激活请求后置位的命名事件，用于判断它是否还活着</summary>
+    internal const string AckEventName = @"Local\VipVideo_ActivateAck_v2";
+
+    /// <summary>
+    /// 单实例锁。用「独占打开的锁文件」而不是命名 Mutex：
+    /// Mutex 是内核对象，只要有任一子进程（如 WebView2 的 msedgewebview2.exe）继承了句柄，
+    /// 主进程退出后它仍然被占用 → 之后每次双击都判定「已有实例」并静默退出（表现为打不开）。
+    /// 文件句柄在进程结束时由系统关闭，不会有这种残留。
+    /// </summary>
+    private static FileStream? _instanceLock;
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetProcessDpiAwarenessContext(IntPtr value);
@@ -42,15 +55,30 @@ internal static class Program
         Application.ThreadException += (_, e) => CrashReporter.Report(e.Exception, "ThreadException");
         AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashReporter.Report(e.ExceptionObject as Exception, "UnhandledException");
 
-        // ---- 单实例检测 ----
-        _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out var createdNew);
-        if (!createdNew)
+        // ---- 单实例检测（独占锁文件）----
+        _instanceLock = AcquireInstanceLock(out var lockBlocked);
+        if (lockBlocked)
         {
-            // 已有一个实例在运行：通知它把窗口带到前台，然后本进程直接退出。
-            var msg = RegisterWindowMessage("VipVideo_ActivateExisting");
-            if (msg != 0)
-                PostMessage(HWND_BROADCAST, msg, IntPtr.Zero, IntPtr.Zero);
-            return;
+            // 锁被占用：请已有实例把窗口带到前台，并等它 ack。
+            // 1.2 秒没响应说明那个「实例」已经不在了（残留句柄/卡死），
+            // 这时宁可多开一个窗口，也不能让用户双击后什么都没有。
+            var msg = RegisterWindowMessage(ActivateMessage);
+            var acked = false;
+            try
+            {
+                using var ack = new EventWaitHandle(false, EventResetMode.AutoReset, AckEventName);
+                // 清掉可能残留的信号，避免旧信号让本次误判为「已响应」
+                while (ack.WaitOne(0)) { }
+                if (msg != 0) PostMessage(HWND_BROADCAST, msg, IntPtr.Zero, IntPtr.Zero);
+                acked = ack.WaitOne(1200);
+            }
+            catch { /* 事件创建失败就当没响应 */ }
+
+            if (acked) return;
+
+            CrashReporter.Note("单实例",
+                new InvalidOperationException("已有实例未响应，按新实例继续启动（可能上次异常退出残留）"));
+            _instanceLock = AcquireInstanceLock(out _);
         }
 
         // 逐个调用而不是 ApplicationConfiguration.Initialize()：
@@ -70,9 +98,40 @@ internal static class Program
         // 直接进入消息循环，由 MainForm 在 Shown 事件里异步初始化。
         Application.Run(main);
 
-        // 正常退出时释放 Mutex（进程退出也会自动释放，这里显式释放更清晰）
-        _singleInstanceMutex.ReleaseMutex();
-        _singleInstanceMutex.Dispose();
-        _singleInstanceMutex = null;
+        // 正常退出时释放锁文件（进程退出也会自动关闭句柄）
+        try { _instanceLock?.Dispose(); } catch { }
+        _instanceLock = null;
+    }
+
+    /// <summary>
+    /// 独占打开锁文件。blocked=true 表示「锁已存在且被别的进程占用」（即已有实例）。
+    /// 权限问题等其它失败不会阻塞启动（返回 null、blocked=false），避免因目录只读而打不开。
+    /// </summary>
+    private static FileStream? AcquireInstanceLock(out bool blocked)
+    {
+        blocked = false;
+        var dirs = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VipVideo"),
+            Path.Combine(AppContext.BaseDirectory, "data"),
+            Path.Combine(Path.GetTempPath(), "VipVideo")
+        };
+
+        foreach (var dir in dirs)
+        {
+            var path = Path.Combine(dir, "instance.lock");
+            try
+            {
+                Directory.CreateDirectory(dir);
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException)
+            {
+                // 共享冲突 = 已有实例；文件不存在则是权限/路径问题
+                if (File.Exists(path)) { blocked = true; return null; }
+            }
+            catch { /* 换下一个目录 */ }
+        }
+        return null;
     }
 }
