@@ -336,3 +336,9 @@ VipVideo.exe --selftest
 ### 顺手修掉的两个上游 bug（Windows 版）
 1. **配置写入带 BOM** → 下次启动 `JsonNode.Parse` 抛异常、线路列表被清空。已改为无 BOM 写入 + 读取时剥离 BOM。
 2. **编辑日志第二次保存必崩**（`The node already has a parent.`）→ 旧节点未 `DeepClone` 就塞进新数组。已修，并把日志写入降级为「失败也不影响保存线路」。
+
+### 补充修复：内容页线路菜单为空（「暂无线路数据」）
+
+Windows 版内容页的 VIP 浮层由 ip-inject.js 注入，线路来自 window.__VIP_CONFIG__.list；而宿主只在 renderer 主动发 ip:inject 时才填它（Electron 版只对子窗口发），主窗口因此永远是空列表。
+
+已改为：导航完成时用 ConfigStore.VlistData 的实时线路注入；get-vlist-data（同步完成后 renderer 必调）再刷新一次，并让 ip-inject.js 比对线路签名就地重建菜单，不必重开页面。

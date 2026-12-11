@@ -23,6 +23,7 @@ public sealed class HostBridge
     private readonly Action<string, bool> _vipInject;
     private readonly Action<bool> _setUiExpanded;
     private readonly Action<int> _setToolbarHeight;
+    private readonly Action _refreshVip;
 
     public HostBridge(
         ConfigStore config,
@@ -35,7 +36,8 @@ public sealed class HostBridge
         Action<string> activeUrl,
         Action<string, bool> vipInject,
         Action<bool> setUiExpanded,
-        Action<int> setToolbarHeight)
+        Action<int> setToolbarHeight,
+        Action refreshVip)
     {
         _config = config;
         _uiWebView = uiWebView;
@@ -48,6 +50,7 @@ public sealed class HostBridge
         _vipInject = vipInject;
         _setUiExpanded = setUiExpanded;
         _setToolbarHeight = setToolbarHeight;
+        _refreshVip = refreshVip;
     }
 
     /// <summary>注入 window.nativeHost 的脚本（在 bridge.js 之前运行）</summary>

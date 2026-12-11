@@ -76,7 +76,8 @@ public sealed class MainForm : Form
             url => _activeUrl = url,
             InjectVipIntoContent,
             SetUiExpanded,
-            SetToolbarHeight
+            SetToolbarHeight,
+            RefreshVipInContent
         );
 
         _tray = new NotifyIcon
@@ -196,7 +197,9 @@ public sealed class MainForm : Form
             _bridge.Emit("webview:did-navigate", new { url, canGoBack = core.CanGoBack });
             _bridge.Emit("webview:page-title-updated", new { title = core.DocumentTitle });
             _bridge.Emit("webview:dom-ready", null);
-            InjectVipIntoContent(LastVipListJson, LastCanShowVip);
+            // 用配置里的实时线路（而不是 renderer 可能没发过的 LastVipListJson）
+            var listJson = CurrentVipListJson();
+            InjectVipIntoContent(listJson == "[]" ? LastVipListJson : listJson, LastCanShowVip);
         };
         _contentWeb.CoreWebView2.SourceChanged += (_, _) =>
         {
@@ -232,6 +235,43 @@ public sealed class MainForm : Form
     private string LastVipListJson = "[]";
     private bool LastCanShowVip = true;
 
+    /// <summary>
+    /// 当前线路列表（vlist.list 中 url 非空的项）序列化为注入脚本可用的 JSON 数组。
+    /// 内容页的 VIP 浮层就靠它，之前只在 renderer 主动 vip:inject 时才有值，
+    /// 导致主窗口内容页永远是「暂无线路数据」。
+    /// </summary>
+    private string CurrentVipListJson()
+    {
+        try
+        {
+            if (_config.VlistData["list"] is JsonArray arr)
+            {
+                var picked = new JsonArray();
+                foreach (var n in arr)
+                {
+                    if (n is not JsonObject o) continue;
+                    var name = o["name"]?.GetValue<string>() ?? "";
+                    var url = o["url"]?.GetValue<string>() ?? "";
+                    if (string.IsNullOrWhiteSpace(url)) continue;
+                    picked.Add(new JsonObject { ["name"] = name, ["url"] = url });
+                }
+                return picked.ToJsonString();
+            }
+        }
+        catch { /* 落到空列表 */ }
+        return "[]";
+    }
+
+    /// <summary>用最新线路与当前页面判定，重新注入内容页浮层（同步后立即生效）</summary>
+    private void RefreshVipInContent()
+    {
+        try
+        {
+            InjectVipIntoContent(CurrentVipListJson(), _config.IsVipPlatformUrl(_activeUrl ?? ""));
+        }
+        catch { /* 忽略 */ }
+    }
+
     private void InjectVipIntoContent(string listJson, bool canShowVip)
     {
         LastVipListJson = listJson;
@@ -239,7 +279,12 @@ public sealed class MainForm : Form
         var configScript = BrowserIdentity.BuildVipConfigScript(listJson, canShowVip);
         var childBridge = BrowserIdentity.BuildChildBridgeScript();
         var injectSource = LoadWebResource("vip-inject.js");
-        _ = _contentWeb.CoreWebView2?.AddScriptToExecuteOnDocumentCreatedAsync(configScript + "\n" + childBridge + "\n" + injectSource);
+        var core = _contentWeb.CoreWebView2;
+        if (core == null) return;
+        // 下次导航时生效
+        _ = core.AddScriptToExecuteOnDocumentCreatedAsync(configScript + "\n" + childBridge + "\n" + injectSource);
+        // 当前页面立即生效（vip-inject 会比对列表签名并就地重建菜单）
+        _ = core.ExecuteScriptAsync(configScript + "\n" + childBridge + "\n" + injectSource);
     }
 
     private void OnWebResourceRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)

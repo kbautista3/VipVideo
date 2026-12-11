@@ -24,6 +24,13 @@
   var list = Array.isArray(cfg.list) ? cfg.list : [];
   var canShowVip = cfg.canShowVip !== false;
 
+  // 线路签名：宿主每次导航/同步都会重新注入本脚本，
+  // 已注入过但线路变了就就地重建菜单，而不是直接 return 让用户看到旧数据。
+  var listSig = '';
+  try {
+    listSig = JSON.stringify((Array.isArray(cfg.list) ? cfg.list : []).map(function (x) { return x && x.url; }));
+  } catch (e) { listSig = 'sig-' + Math.random(); }
+
   // ---------------------------------------------------------------------------
   // 1. 爱奇艺 userAgentData 伪装
   // ---------------------------------------------------------------------------
@@ -173,8 +180,18 @@
   // ---------------------------------------------------------------------------
   // 3. VIP 浮层 UI（vipUI.js 核心逻辑）
   // ---------------------------------------------------------------------------
-  if (window.__VIP_UI_FULL__) return;
+  if (window.__VIP_UI_FULL__) {
+    // 已注入过：只在线路签名变化时重建菜单
+    try {
+      if (window.__VIP_UI_SIG__ !== listSig && typeof window.__VIP_REBUILD__ === 'function') {
+        window.__VIP_UI_SIG__ = listSig;
+        window.__VIP_REBUILD__(Array.isArray(cfg.list) ? cfg.list : []);
+      }
+    } catch (e) { /* ignore */ }
+    return;
+  }
   window.__VIP_UI_FULL__ = true;
+  window.__VIP_UI_SIG__ = listSig;
 
   function injectVipUi() {
     try {
@@ -349,6 +366,16 @@
       }
 
       render();
+
+      // 供宿主在「线路被同步更新」时就地重建菜单（不用重新加载页面）
+      window.__VIP_REBUILD__ = function (newList) {
+        try {
+          if (Array.isArray(newList)) list = newList;
+          render();
+        } catch (e) {
+          console.warn('[vip-inject] rebuild failed:', e);
+        }
+      };
 
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
