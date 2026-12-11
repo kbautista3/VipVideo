@@ -260,3 +260,47 @@ file NewApp/shared/icons/icon.ico
 - macOS：用 `strip` 去掉符号，产物可再降 1–2MB。
 - Windows：若目标机器都装了 .NET 8，用框架依赖发布已最小；若需单文件，加 `-p:PublishSingleFile=true` 约增加几 MB。
 - 两者都不再打包 Chromium，这是体积下降的根本原因。
+
+
+---
+
+## 七、从 GitHub 同步解析线路（每日云端实测）
+
+> 内置线路会随解析站关停而失效。本版本把「验证」搬到 GitHub 云端，客户端只负责拉取当天已验证可用的线路，无需本地跑浏览器。
+
+### 用法
+| 操作 | 效果 |
+|---|---|
+| 点工具栏「**同步**」 | 立即拉取远端清单并写入配置（成功后列表刷新，toast 提示条数） |
+| 什么都不做 | 启动 3 秒后若距上次同步 > 6 小时，静默同步一次；之后每 6 小时自动复查 |
+| **Alt + 点击「同步」** | 修改清单地址（留空恢复默认 GitHub 仓库） |
+
+### 数据源与回退
+1. `https://raw.githubusercontent.com/kbautista3/TVstream/main/data/vipvideo_list.json`
+2. 失败自动回退 `https://cdn.jsdelivr.net/gh/kbautista3/TVstream@main/data/vipvideo_list.json?t=<时间戳>`（破缓存）
+
+两次都失败时**不修改本地配置**，只在按钮 tooltip 里记录失败原因。
+
+### 合并策略（只保留实测可用的）
+同步后的线路列表 = 
+
+1. `原地址`（永远保留，线路全挂时的手动兜底入口）
+2. 远端实测线路，全平台可播的排前面并带 `✅`
+3. 你**自己手工添加**的线路（首次同步时会给内置线路做快照，之后以此区分，不会被同步吞掉）
+
+内置的 21 条老线路在升级后**不再回填**（`shared/vlist.json` 的 `list` 已改为只保留「原地址」，三方合并会按「开发者已删除」处理）。
+
+### 备份与回滚
+每次写入前 `ConfigStore` 自动备份：
+
+- Windows：`%APPDATA%\VipVideo\vlist-backups\vlist-*.json`（保留 10 份）
+- macOS：`~/Library/Application Support/VipVideo/vlist-backups/`
+
+首次启动新版还会生成 `vlist-premerge-*.json`，可直接用它回滚。
+
+### 实现说明
+- 逻辑全部在 `web/github-sync.js`（纯前端，复用既有 `save-vlist-content` IPC 通道），**C# / Swift 原生代码零改动**，两平台共用。
+- 云端流水线 `.github/workflows/verify-parses.yml`：每天北京时间 04:00 与 16:00 用真实无头 Chromium 在腾讯/爱奇艺/优酷/芒果/B站 五个真实样本上验证，结果写入 `data/verified.json`，再由 `tools/publish-vipvideo.js` 转成 `data/vipvideo_list.json` 提交。
+
+### 免编译补丁（已安装官方 1.1.9 的用户）
+解压 `vipvideo-sync-patch.zip`，把 3 个文件覆盖到安装目录的 `web\` 下（`vlist.json`、`index.html`、`github-sync.js`），重启应用即可，无需 .NET SDK。

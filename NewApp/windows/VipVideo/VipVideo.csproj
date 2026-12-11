@@ -34,6 +34,7 @@
     <Content Include="..\..\web\styles.css" Link="web\styles.css" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\web\bridge.js" Link="web\bridge.js" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\web\renderer.js" Link="web\renderer.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\web\github-sync.js" Link="web\github-sync.js" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\web\ui-interaction.js" Link="web\ui-interaction.js" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\web\vip-inject.js" Link="web\vip-inject.js" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\shared\vlist.json" Link="web\vlist.json" CopyToOutputDirectory="PreserveNewest" />
