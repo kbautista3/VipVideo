@@ -35,11 +35,6 @@
     ],
     "platformlist": [
         {
-            "name": "红果",
-            "url": "https://hongguoduanju.com/?tab=feed",
-            "category": "drama"
-        },
-        {
             "name": "CCTV",
             "url": "http://tv.cctv.com/live/cctv5/",
             "category": "tv"

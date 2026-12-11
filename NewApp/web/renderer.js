@@ -809,9 +809,11 @@ function showEditConfirmation() {
 createEditConfirmStyle();
 
 // 自定义按钮事件
-customButton.addEventListener('click', async () => {
-  if (await showEditConfirmation()) openEditDialog();
-});
+if (customButton) {
+  customButton.addEventListener('click', async () => {
+    if (await showEditConfirmation()) openEditDialog();
+  });
+}
 
 // 筛选按钮事件
 const filterButton = document.getElementById('filter-button');
