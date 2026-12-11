@@ -38,6 +38,10 @@ internal static class Program
         try { SetProcessDpiAwarenessContext(DpiAwarenessPerMonitorV2); }
         catch { /* 老系统不支持 PerMonitorV2，忽略，回退到系统默认 */ }
 
+        // 崩溃要留证据：WinExe 闪退时用户什么也看不到，写日志 + 弹窗告知路径
+        Application.ThreadException += (_, e) => CrashReporter.Report(e.Exception, "ThreadException");
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashReporter.Report(e.ExceptionObject as Exception, "UnhandledException");
+
         // ---- 单实例检测 ----
         _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out var createdNew);
         if (!createdNew)
@@ -49,9 +53,13 @@ internal static class Program
             return;
         }
 
-        // ApplicationConfiguration.Initialize 仍会调用 SetHighDpiMode（由 csproj 的
-        // ApplicationHighDpiMode 驱动）；此时进程 DPI 已设置，它会返回 false 被忽略，不冲突。
-        ApplicationConfiguration.Initialize();
+        // 逐个调用而不是 ApplicationConfiguration.Initialize()：
+        // 后者内部 EnableVisualStyles() 会往 %TEMP% 写临时激活上下文清单，
+        // 在受限环境（临时目录只读 / 安全软件拦截）会抛异常导致「双击没反应」。
+        // 视觉样式失败不该影响启动，所以每一步都单独兜住。
+        try { Application.EnableVisualStyles(); } catch (Exception ex) { CrashReporter.Note("EnableVisualStyles", ex); }
+        try { Application.SetCompatibleTextRenderingDefault(false); } catch { /* 忽略 */ }
+        try { Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); } catch { /* 忽略 */ }
 
         var config = new ConfigStore();
         config.Initialize();

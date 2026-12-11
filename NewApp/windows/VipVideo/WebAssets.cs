@@ -49,11 +49,12 @@ internal static class WebAssets
             return beside;
         }
 
-        // 2) 单文件发布：释放内嵌资源
-        var candidates = new[]
+        // 2) 单文件发布：释放内嵌资源（依次尝试 用户目录 -> exe 同级 -> 临时目录）
+        var candidates = new List<string>
         {
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                          "VipVideo", "web", Version),
+            Path.Combine(AppContext.BaseDirectory, "web"),
             Path.Combine(Path.GetTempPath(), "VipVideo", "web", Version)
         };
 

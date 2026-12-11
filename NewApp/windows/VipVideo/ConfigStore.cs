@@ -40,10 +40,38 @@ public sealed class ConfigStore
     {
         // 便携模式/排障：VIPVIDEO_DATA_DIR 可把配置目录指到任意位置（如 exe 同级 data）
         var forced = Environment.GetEnvironmentVariable("VIPVIDEO_DATA_DIR");
-        AppDataDir = string.IsNullOrEmpty(forced)
+        var preferred = string.IsNullOrEmpty(forced)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VipVideo")
             : forced;
-        Directory.CreateDirectory(AppDataDir);
+        AppDataDir = EnsureWritableDir(preferred);
+    }
+
+    /// <summary>
+    /// 配置目录必须可写。受限环境（漫游目录被重定向/只读、安全软件拦截）下退到临时目录，
+    /// 保证程序仍能启动，而不是一开就崩。
+    /// </summary>
+    private static string EnsureWritableDir(string dir)
+    {
+        var candidates = new List<string> { dir };
+        try { candidates.Add(Path.Combine(AppContext.BaseDirectory, "data")); } catch { }
+        try { candidates.Add(Path.Combine(Path.GetTempPath(), "VipVideo")); } catch { }
+
+        Exception? last = null;
+        foreach (var cand in candidates)
+        {
+            try
+            {
+                Directory.CreateDirectory(cand);
+                var probe = Path.Combine(cand, ".writetest");
+                File.WriteAllText(probe, "1");
+                File.Delete(probe);
+                if (!string.Equals(cand, dir, StringComparison.OrdinalIgnoreCase))
+                    CrashReporter.Note("配置目录不可写，改用: " + cand, new IOException("原目录: " + dir));
+                return cand;
+            }
+            catch (Exception ex) { last = ex; }
+        }
+        throw new InvalidOperationException("找不到可写的配置目录: " + dir, last);
     }
 
     public void Initialize()
