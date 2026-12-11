@@ -21,9 +21,19 @@
   var LS_BUILTIN = 'vv_builtin_urls';
   var LS_RESULT = 'vv_sync_result';
 
+  // 中国大陆 raw.githubusercontent.com 基本连不上（GFW 重置连接），所以默认先走镜像：
+  //   1) gh-proxy / ghfast：实时代理 raw，内容最新
+  //   2) jsdelivr 的 4 个节点：CDN 缓存，通常比 raw 稳
+  //   3) raw 直连放最后（海外/开了代理时才用得上）
+  var RAW = 'https://raw.githubusercontent.com/kbautista3/TVstream/main/data/vipvideo_list.json';
   var DEFAULT_URLS = [
-    'https://raw.githubusercontent.com/kbautista3/TVstream/main/data/vipvideo_list.json',
-    'https://cdn.jsdelivr.net/gh/kbautista3/TVstream@main/data/vipvideo_list.json'
+    'https://gh-proxy.com/' + RAW,
+    'https://ghfast.top/' + RAW,
+    'https://cdn.jsdelivr.net/gh/kbautista3/TVstream@main/data/vipvideo_list.json',
+    'https://fastly.jsdelivr.net/gh/kbautista3/TVstream@main/data/vipvideo_list.json',
+    'https://gcore.jsdelivr.net/gh/kbautista3/TVstream@main/data/vipvideo_list.json',
+    'https://testingcf.jsdelivr.net/gh/kbautista3/TVstream@main/data/vipvideo_list.json',
+    RAW
   ];
 
   var AUTO_HOURS = 6;
@@ -35,9 +45,10 @@
   // ---------------- 网络 ----------------
 
   function fetchJson(url, ms) {
-    ms = ms || 15000;
+    ms = ms || 8000;
     var u = String(url);
-    if (u.indexOf('cdn.jsdelivr.net') >= 0 && u.indexOf('?') < 0) u += '?t=' + Date.now();
+    // 所有 jsdelivr 节点都加时间戳破缓存
+    if (/jsdelivr\.net/i.test(u) && u.indexOf('?') < 0) u += '?t=' + Date.now();
     var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) { } }, ms) : null;
     return fetch(u, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
@@ -267,7 +278,11 @@
           var d = new Date(r.at);
           var pad = function (n) { return (n < 10 ? '0' : '') + n; };
           tip += '\n上次：' + (d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-          if (r.ok) tip += '，共 ' + r.total + ' 条（实测 ' + r.remote + ' 条）';
+          if (r.ok) {
+            var host = '';
+            try { host = new URL(r.source).host; } catch (e) { }
+            tip += '，共 ' + r.total + ' 条（实测 ' + r.remote + ' 条）' + (host ? '｜源: ' + host : '');
+          }
           else tip += '，失败：' + (r.error || '');
         }
       } catch (e) { }
